@@ -1,0 +1,11 @@
+/target/
+/test-data/
+/tour-check/
+*.exe
+*.dll
+*.bgra
+*.bmp
+*.png
+*.ico
+*.txt
+.env

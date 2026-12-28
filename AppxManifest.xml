@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Package xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+ xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+ xmlns:uap10="http://schemas.microsoft.com/appx/manifest/uap/windows10/10"
+ xmlns:desktop4="http://schemas.microsoft.com/appx/manifest/desktop/windows10/4"
+ xmlns:desktop10="http://schemas.microsoft.com/appx/manifest/desktop/windows10/10"
+ xmlns:com="http://schemas.microsoft.com/appx/manifest/com/windows10"
+ xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
+ IgnorableNamespaces="uap uap10 desktop4 desktop10 com rescap">
+ <Identity Name="Lepestok.DesktopMenu" Publisher="CN=Lepestok, OID.2.25.311729368913984317654407730594956997722=1" Version="2.1.0.0" ProcessorArchitecture="x64"/>
+ <Properties><DisplayName>Лепесток — меню</DisplayName><PublisherDisplayName>Лепесток</PublisherDisplayName><Logo>Logo.png</Logo><uap10:AllowExternalContent>true</uap10:AllowExternalContent></Properties>
+ <Resources><Resource Language="ru-RU"/></Resources>
+ <Dependencies><TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.22621.0" MaxVersionTested="10.0.26300.0"/></Dependencies>
+ <Applications>
+ <Application Id="Lepestok" Executable="Lepestok.exe" uap10:RuntimeBehavior="win32App" uap10:TrustLevel="mediumIL">
+ <uap:VisualElements DisplayName="Лепесток" Description="Заметки на рабочем столе" BackgroundColor="transparent" Square150x150Logo="Logo.png" Square44x44Logo="Logo.png" AppListEntry="none"/>
+ <Extensions>
+ <com:Extension Category="windows.comServer"><com:ComServer><com:SurrogateServer DisplayName="Лепесток"><com:Class Id="367aa764-5801-4fa9-ad0f-abe56a724240" Path="LepestokMenu.dll" ThreadingModel="STA"/>
+
+<com:Class Id="367aa764-5801-4fa9-ad0f-abe56a724244" Path="LepestokMenu.dll" ThreadingModel="STA"/></com:SurrogateServer></com:ComServer></com:Extension>
+ <desktop4:Extension Category="windows.fileExplorerContextMenus"><desktop4:FileExplorerContextMenus>
+ <desktop10:ItemType Type="DesktopBackground"><desktop10:Verb Id="NewLepestok" Clsid="367aa764-5801-4fa9-ad0f-abe56a724240"/></desktop10:ItemType>
+ <desktop10:ItemType Type="*"><desktop10:Verb Id="LepestokFile" Clsid="367aa764-5801-4fa9-ad0f-abe56a724244"/></desktop10:ItemType>
+<desktop10:ItemType Type="Directory"><desktop10:Verb Id="LepestokFolder" Clsid="367aa764-5801-4fa9-ad0f-abe56a724244"/></desktop10:ItemType></desktop4:FileExplorerContextMenus></desktop4:Extension>
+ </Extensions></Application></Applications>
+ <Capabilities><rescap:Capability Name="runFullTrust"/></Capabilities>
+</Package>

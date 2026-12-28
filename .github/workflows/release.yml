@@ -1,0 +1,45 @@
+name: Release
+on:
+  push:
+    tags: ['v*.*.*']
+permissions:
+  contents: read
+jobs:
+  publish:
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build and verify Windows installer
+        shell: pwsh
+        run: |
+          $v = (cargo metadata --no-deps --format-version 1 | ConvertFrom-Json).packages[0].version
+          if ("v$v" -cne $env:GITHUB_REF_NAME -or $v -notmatch '^\d+\.\d+\.\d+$') {throw 'Invalid version'}
+          ./build.ps1
+          $file = "Lepestok-Setup-$v.exe"
+          if (!(Test-Path $file)) { throw 'Incorrect artifact version' }
+          $check = Start-Process -FilePath (Resolve-Path $file).Path -ArgumentList '--verify' -PassThru -Wait
+          if ($check.ExitCode -ne 0) {throw 'Verification failed'}
+          if ((Get-FileHash check-app.exe).Hash -ne (Get-FileHash target/Lepestok.exe).Hash) {throw 'Package mismatch'}
+          "SETUP=$file" >> $env:GITHUB_ENV
+      - name: Publish stable release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$env:GITHUB_REF_NAME" "$env:SETUP" --verify-tag --title "Лепесток $env:GITHUB_REF_NAME" --notes "Windows 10 и 11 x64. Скачайте установщик EXE и выберите «Установить» или «Обновить». Установщик без цифровой подписи."
+  mirror:
+    needs: publish
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: |
+          docker build -t lepestok .
+          docker run -d --name mirror -p 127.0.0.1:8080:8080 lepestok
+          curl -fsS --retry 12 --retry-delay 4 --retry-all-errors http://127.0.0.1:8080/latest.json -o meta.json
+          curl -fsS http://127.0.0.1:8080/Lepestok-Setup.exe -o installer.exe
+          test "sha256:$(sha256sum installer.exe | cut -d' ' -f1)" = "$(jq -r .digest meta.json)"
+
