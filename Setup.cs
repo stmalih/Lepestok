@@ -7,7 +7,7 @@ using System.Drawing;
 using System.Runtime.InteropServices;
 using Microsoft.Win32;
 
-partial class Setup : Form { public const string VersionText="2.1.0";
+partial class Setup : Form { public const string VersionText="2.1.1";
  static readonly string[] FileMenus={@"Software\Classes\*\shell\LepestokFile",@"Software\Classes\Directory\shell\LepestokFile"};
  const string MenuKey=@"Software\Classes\DesktopBackground\Shell\LepestokNote";
  const string Un=@"Software\Microsoft\Windows\CurrentVersion\Uninstall\Lepestok";
@@ -143,7 +143,7 @@ partial class Setup : Form { public const string VersionText="2.1.0";
  }finally{if(File.Exists(tmp))File.Delete(tmp);}
  Extract(Dll(dir),"menu");
  Set(Un,"DisplayName","Лепесток — заметки на рабочем столе");
- Set(Un,"InstallLocation",dir);Set(Un,"DisplayVersion","2.1.0");
+ Set(Un,"InstallLocation",dir);Set(Un,"DisplayVersion","2.1.1");
  Set(Un,"UninstallString",Quote(rem)+" --remove");Set(Un,"DisplayIcon",exe);
  Set(Un,"NoModify",1);Set(Un,"NoRepair",1);
  foreach(string key in FileMenus){
@@ -187,7 +187,7 @@ partial class Setup : Form { public const string VersionText="2.1.0";
  using(var edge=new Pen(Color.FromArgb(75,230,224,255))){g.FillPath(brush,shape);g.DrawPath(edge,shape);}
  using(var mark=Mist.Round(31,29,32,32,9))using(var lilac=new SolidBrush(Mist.Lilac))using(var pen=new Pen(Mist.Base,2)){g.FillPath(lilac,mark);g.DrawLine(pen,39,40,55,40);g.DrawLine(pen,39,47,50,47);}
  using(var title=new Font("Segoe UI Semibold",28,GraphicsUnit.Pixel))using(var txt=new SolidBrush(Mist.Ink))g.DrawString("Лепесток",title,txt,74,24);
- using(var ver=new Font("Segoe UI",14,GraphicsUnit.Pixel))using(var sub=new SolidBrush(Mist.Soft))g.DrawString("Версия 2.1.0",ver,sub,440,34);};
+ using(var ver=new Font("Segoe UI",14,GraphicsUnit.Pixel))using(var sub=new SolidBrush(Mist.Soft))g.DrawString("Версия 2.1.1",ver,sub,440,34);};
  Add(new Label(),"Стикеры на рабочем столе  ·  Только для текущего пользователя",28,99,530,28);
  Add(new Label(),"Папка установки",28,141,490,24).Font=new Font(Font,FontStyle.Bold);
  Add(path,current??Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),@"Programs"),30,172,400,30);
@@ -222,7 +222,8 @@ partial class Setup : Form { public const string VersionText="2.1.0";
  if((args.Length==1&&args[0]=="--remove")||(args.Length==0&&String.Equals(Path.GetFileName(Application.ExecutablePath),"Lepestok.Uninstall.exe",StringComparison.OrdinalIgnoreCase))){Remove();return;}
  if(args.Length==1&&args[0]=="--verify"){Updates.Verify();using(var f=new Setup()){if(f.path.Text.Length==0)throw new Exception();f.path.Text=@"D:\Программы";Mist.Verify(f,"setup.png");Extract("check-app.exe");Extract("check-menu.dll","menu");Extract("check-overlay.dll","overlay");if(!SameBadge("check-overlay.dll"))throw new Exception("Ошибка библиотеки меток");Extract("check-package.msix","package");using(var tour=new Tour())tour.Verify("tour-check");string verifyDir=Path.GetFullPath("tour-check");Shortcut(verifyDir,verifyDir,null,false);if(!File.Exists(Path.Combine(verifyDir,"Лепесток.lnk")))throw new Exception("Проверка ярлыка");Shortcut(verifyDir,verifyDir,null,true);if(File.Exists(Path.Combine(verifyDir,"Лепесток.lnk")))throw new Exception("Проверка удаления ярлыка");}return;}
  Application.Run(new Setup());
- }catch(Exception ex){MessageBox.Show(ex.Message,"Лепесток");Environment.ExitCode=1;}
+ }catch(Exception ex){if(args.Length==1 && (args[0]=="--verify"||args[0]=="--check-feed"))File.WriteAllText("verification-error.txt",ex.ToString());else MessageBox.Show(ex.Message,"Лепесток");Environment.ExitCode=1;}
  }
 }
+
 

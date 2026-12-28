@@ -7,10 +7,11 @@ permissions:
 jobs:
   publish:
     runs-on: windows-latest
+    timeout-minutes: 8
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           persist-credentials: false
       - name: Build and verify Windows installer
@@ -18,12 +19,12 @@ jobs:
         run: |
           $v = (cargo metadata --no-deps --format-version 1 | ConvertFrom-Json).packages[0].version
           if ("v$v" -cne $env:GITHUB_REF_NAME -or $v -notmatch '^\d+\.\d+\.\d+$') {throw 'Invalid version'}
+          Write-Host "Building $v"
           ./build.ps1
+          Write-Host "Verifying embedded resources"
           $file = "Lepestok-Setup-$v.exe"
           if (!(Test-Path $file)) { throw 'Incorrect artifact version' }
-          $check = Start-Process -FilePath (Resolve-Path $file).Path -ArgumentList '--verify' -PassThru -Wait
-          if ($check.ExitCode -ne 0) {throw 'Verification failed'}
-          if ((Get-FileHash check-app.exe).Hash -ne (Get-FileHash target/Lepestok.exe).Hash) {throw 'Package mismatch'}
+          ./verify-package.ps1 $file
           "SETUP=$file" >> $env:GITHUB_ENV
       - name: Publish stable release
         env:
@@ -33,7 +34,7 @@ jobs:
     needs: publish
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           persist-credentials: false
       - run: |
