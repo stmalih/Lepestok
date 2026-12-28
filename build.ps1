@@ -69,7 +69,7 @@ $png=$mem.ToArray()
 [byte[]]$group=@(0,0,1,0,1,0,64,64,0,0,1,0,32,0)+[BitConverter]::GetBytes([int]$png.Length)+@(1,0)
 $file=[ResIcon]::BeginUpdateResource("$PSScriptRoot\target\LepestokOverlay.dll",$false)
 if (![ResIcon]::UpdateResource($file,3,1,0,$png,$png.Length) -or ![ResIcon]::UpdateResource($file,14,1,0,$group,$group.Length) -or ![ResIcon]::EndUpdateResource($file,$false)) {throw 'Overlay icon error'}
-& "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /codepage:65001 /target:winexe /platform:x64 /win32icon:app.ico /resource:target/Lepestok.exe,app /resource:target/LepestokMenu.dll,menu /resource:target/Menu.msix,package /resource:target/LepestokOverlay.dll,overlay /out:Lepestok-Setup-2.1.2.exe /reference:System.Web.Extensions.dll Setup.cs Tour.cs Overlay.cs Theme.cs Updates.cs
+& "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /codepage:65001 /target:winexe /platform:x64 /win32icon:app.ico /resource:target/Lepestok.exe,app /resource:target/LepestokMenu.dll,menu /resource:target/Menu.msix,package /resource:target/LepestokOverlay.dll,overlay /out:Lepestok-Setup-2.1.3.exe /reference:System.Web.Extensions.dll Setup.cs Tour.cs Overlay.cs Theme.cs Updates.cs
 if ($LASTEXITCODE) {throw 'Setup build failed'}
 
 

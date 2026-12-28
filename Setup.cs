@@ -7,7 +7,7 @@ using System.Drawing;
 using System.Runtime.InteropServices;
 using Microsoft.Win32;
 
-partial class Setup : Form { public const string VersionText="2.1.2";
+partial class Setup : Form { public const string VersionText="2.1.3";
  static readonly string[] FileMenus={@"Software\Classes\*\shell\LepestokFile",@"Software\Classes\Directory\shell\LepestokFile"};
  const string MenuKey=@"Software\Classes\DesktopBackground\Shell\LepestokNote";
  const string Un=@"Software\Microsoft\Windows\CurrentVersion\Uninstall\Lepestok";
@@ -143,7 +143,7 @@ partial class Setup : Form { public const string VersionText="2.1.2";
  }finally{if(File.Exists(tmp))File.Delete(tmp);}
  Extract(Dll(dir),"menu");
  Set(Un,"DisplayName","Лепесток — заметки на рабочем столе");
- Set(Un,"InstallLocation",dir);Set(Un,"DisplayVersion","2.1.2");
+ Set(Un,"InstallLocation",dir);Set(Un,"DisplayVersion","2.1.3");
  Set(Un,"UninstallString",Quote(rem)+" --remove");Set(Un,"DisplayIcon",exe);
  Set(Un,"NoModify",1);Set(Un,"NoRepair",1);
  foreach(string key in FileMenus){
@@ -187,7 +187,7 @@ partial class Setup : Form { public const string VersionText="2.1.2";
  using(var edge=new Pen(Color.FromArgb(75,230,224,255))){g.FillPath(brush,shape);g.DrawPath(edge,shape);}
  using(var mark=Mist.Round(31,29,32,32,9))using(var lilac=new SolidBrush(Mist.Lilac))using(var pen=new Pen(Mist.Base,2)){g.FillPath(lilac,mark);g.DrawLine(pen,39,40,55,40);g.DrawLine(pen,39,47,50,47);}
  using(var title=new Font("Segoe UI Semibold",28,GraphicsUnit.Pixel))using(var txt=new SolidBrush(Mist.Ink))g.DrawString("Лепесток",title,txt,74,24);
- using(var ver=new Font("Segoe UI",14,GraphicsUnit.Pixel))using(var sub=new SolidBrush(Mist.Soft))g.DrawString("Версия 2.1.2",ver,sub,440,34);};
+ using(var ver=new Font("Segoe UI",14,GraphicsUnit.Pixel))using(var sub=new SolidBrush(Mist.Soft))g.DrawString("Версия 2.1.3",ver,sub,440,34);};
  Add(new Label(),"Стикеры на рабочем столе  ·  Только для текущего пользователя",28,99,530,28);
  Add(new Label(),"Папка установки",28,141,490,24).Font=new Font(Font,FontStyle.Bold);
  Add(path,current??Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),@"Programs"),30,172,400,30);

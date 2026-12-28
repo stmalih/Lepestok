@@ -38,7 +38,7 @@ sealed class Tour:Form {
  readonly Timer timer=new Timer();
  readonly Stopwatch watch=new Stopwatch();
  readonly Button pause=new Button(),next=new Button(),back=new Button();
- readonly ComboBox chapters=new LessonPicker();
+ readonly LessonPicker chapters;
  int page;
  float t;
  bool playing=true;
@@ -48,11 +48,16 @@ sealed class Tour:Form {
  public Tour(){
  Text="Лепесток  ·  Как пользоваться";ClientSize=new Size(780,548);StartPosition=FormStartPosition.CenterScreen;
  DoubleBuffered=true;Mist.Style(this);Font=new Font("Segoe UI",10);MaximizeBox=false;FormBorderStyle=FormBorderStyle.FixedDialog;AutoScaleMode=AutoScaleMode.None;
- chapters.FlatStyle=FlatStyle.Flat;chapters.BackColor=Mist.Panel;chapters.ForeColor=Mist.Ink;chapters.DrawMode=DrawMode.OwnerDrawFixed;chapters.ItemHeight=25;
- chapters.DrawItem+=delegate(object sender,DrawItemEventArgs e){if(e.Index<0)return;using(var brush=new SolidBrush((e.State&DrawItemState.Selected)!=0?C(0x535168):Mist.Panel))e.Graphics.FillRectangle(brush,e.Bounds);TextRenderer.DrawText(e.Graphics,chapters.Items[e.Index].ToString(),Font,e.Bounds,Mist.Ink,TextFormatFlags.VerticalCenter|TextFormatFlags.EndEllipsis);};
- chapters.DropDownStyle=ComboBoxStyle.DropDownList;chapters.SetBounds(436,30,314,32);
- for(int i=0;i<Titles.Length;i++)chapters.Items.Add((i+1).ToString("00")+"    "+Titles[i]);
- Controls.Add(chapters);chapters.SelectedIndexChanged+=delegate{if(page!=chapters.SelectedIndex)Go(chapters.SelectedIndex);};
+ chapters=new LessonPicker(Titles,Go,delegate(bool open){
+    if(open){watch.Stop();timer.Stop();}
+    else if(playing){watch.Start();timer.Start();}
+ });
+ Controls.Add(chapters);
+ MouseMove+=delegate(object sender,MouseEventArgs e){chapters.Pointer(e,false);};
+ MouseDown+=delegate(object sender,MouseEventArgs e){chapters.Pointer(e,e.Button==MouseButtons.Left);};
+ MouseUp+=delegate{chapters.EndDrag();};
+ MouseWheel+=delegate(object sender,MouseEventArgs e){chapters.Wheel(e);};
+ Deactivate+=delegate{chapters.Expand(false);};
  Btn(back,"Назад",30,97,delegate{Go(page-1);});Btn(pause,"Пауза",137,102,delegate{Toggle();});
  Btn(new Button(),"Повторить",249,117,delegate{Go(page);});
  Btn(new Button(),"Закрыть",502,108,delegate{Close();});
@@ -134,7 +139,7 @@ sealed class Tour:Form {
  using(var b=new SolidBrush(C(0x364755)))g.FillEllipse(b,-110,194,735,280);
  Scene();g.Restore(frame);
  for(int i=0;i<Titles.Length;i++){Box(30+i*(720f/Titles.Length),372,720f/Titles.Length-5,4,0x545461,2);Box(30+i*(720f/Titles.Length),372,(720f/Titles.Length-5)*(i<page?1:i==page?t:0),4,teal,2);}
- TextAt(Help[page],29,391,718,76,16,ink);g.Restore(saved);
+ TextAt(Help[page],29,391,718,76,16,ink);chapters.PaintList(g);g.Restore(saved);
  }
 
  void Scene(){
@@ -339,6 +344,13 @@ sealed class Tour:Form {
  }
  public void Verify(string dir){
  Directory.CreateDirectory(dir);Go(0);timer.Stop();Mist.Verify(this,Path.Combine(dir,"player.png"));timer.Stop();
+ Go(1);chapters.Expand(true);
+ if(timer.Enabled||watch.IsRunning)throw new Exception("Lesson playback did not pause");
+ Mist.Verify(this,Path.Combine(dir,"picker.png"));
+ chapters.VerifyEnd();Mist.Verify(this,Path.Combine(dir,"picker-end.png"));
+ chapters.Pointer(new MouseEventArgs(MouseButtons.Left,1,ClientSize.Width*500/780,ClientSize.Height*365/548,0),true);
+ if(page!=Titles.Length-1)throw new Exception("Lesson selection failed");
+ Go(0);timer.Stop();
  for(int i=0;i<Titles.Length;i++){
  page=i;
  foreach(float phase in new float[]{.12f,.4f,.63f,.69f,.8f,.94f}){
@@ -346,3 +358,5 @@ sealed class Tour:Form {
  }}
  }
 }
+
+
