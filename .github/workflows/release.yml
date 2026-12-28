@@ -1,5 +1,6 @@
 name: Release
 on:
+  workflow_dispatch:
   push:
     tags: ['v*.*.*']
 permissions:
@@ -23,20 +24,9 @@ jobs:
         shell: pwsh
         run: |
           $v = (cargo metadata --no-deps --format-version 1 | ConvertFrom-Json).packages[0].version
-          if ("v$v" -cne $env:GITHUB_REF_NAME -or $v -notmatch '^\d+\.\d+\.\d+
-    needs: publish
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v5
-        with:
-          persist-credentials: false
-      - run: |
-          docker build -t lepestok .
-          docker run -d --name mirror -p 127.0.0.1:8080:8080 lepestok
-          curl -fsS --retry 12 --retry-delay 4 --retry-all-errors http://127.0.0.1:8080/latest.json -o meta.json
-          curl -fsS http://127.0.0.1:8080/Lepestok-Setup.exe -o installer.exe
-          test "sha256:$(sha256sum installer.exe | cut -d' ' -f1)" = "$(jq -r .digest meta.json)"
-) {throw 'Invalid version'}
+          if ($env:GITHUB_REF_TYPE -eq "tag" -and "v$v" -cne $env:GITHUB_REF_NAME) {throw 'Tag mismatch'}
+          "RELEASE_TAG=v$v" >> $env:GITHUB_ENV
+          if ( $v -notmatch '^\d+\.\d+\.\d+$') {throw 'Invalid version'}
           $file = "signed/Lepestok-Setup-$v.exe"
           $hash = (Get-FileHash $file).Hash
           if ($hash -ne (Get-Content signed-release.sha256 -Raw).Trim()) {throw 'Installer hash mismatch'}
@@ -48,7 +38,7 @@ jobs:
       - name: Publish stable release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$env:GITHUB_REF_NAME" "$env:SETUP" signed/Lepestok-SelfSigned.cer --verify-tag --title "Лепесток $env:GITHUB_REF_NAME" --notes "Windows 10 и 11 x64. Скачайте EXE или нажмите «Обновить» в лаунчере. Установщик подписан самоподписанным сертификатом Lepestok (Self-Signed). Windows не доверяет ему по умолчанию. CER нужен только для сверки подписи. SHA-256 — $env:DIGEST"
+        run: gh release create "$env:RELEASE_TAG" "$env:SETUP" signed/Lepestok-SelfSigned.cer --verify-tag --title "Лепесток $env:RELEASE_TAG" --notes "Windows 10 и 11 x64. Скачайте EXE или нажмите «Обновить» в лаунчере. Установщик подписан самоподписанным сертификатом Lepestok (Self-Signed). Windows не доверяет ему по умолчанию. CER нужен только для сверки подписи. SHA-256 — $env:DIGEST"
   mirror:
     needs: publish
     runs-on: ubuntu-latest
