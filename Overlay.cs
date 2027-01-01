@@ -9,7 +9,7 @@ partial class Setup {
  const string BadgeId="{24B7A09C-7D2F-445B-9782-EE6929B18107}";
  const string BadgeClass=@"Software\Classes\CLSID\"+BadgeId;
  const string BadgeList=@"SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\ShellIconOverlayIdentifiers\Lepestok";
- const string BadgeName="LepestokOverlay-2.1.3.dll";
+ const string BadgeName="LepestokOverlay-2.1.4.dll";
  CheckBox badges=new CheckBox();
  static bool HasBadge(){
  using(var key=Registry.LocalMachine.OpenSubKey(BadgeList))return key!=null&&String.Equals(key.GetValue("") as string,BadgeId,StringComparison.OrdinalIgnoreCase);

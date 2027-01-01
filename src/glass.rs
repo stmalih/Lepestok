@@ -288,6 +288,69 @@ pub unsafe fn edit_colors(dc: HDC) -> LRESULT {
 pub unsafe fn alpha_launcher(h: HWND) {
     SetLayeredWindowAttributes(h, 0, if style::native() { 255 } else { 239 }, LWA_ALPHA);
 }
+// Only the bare material is retained. Neither letters nor controls enter this cache.
+struct Material {
+    key: (i32, i32, i32, i32, u32, i32),
+    raw: Vec<u32>,
+    glass: Vec<u32>,
+    partial: usize,
+}
+thread_local! {static MATERIAL:RefCell<Option<Material>>=const{RefCell::new(None)};}
+struct Shader<'a> {
+    a: i32,
+    b: i32,
+    rad: f32,
+    rim: f32,
+    pos: POINT,
+    frost: Option<&'a Frost>,
+    native: bool,
+}
+impl Shader<'_> {
+    fn shade(&self, p: u32, i: i32, j: i32) -> u32 {
+        let x = i.min(self.a - 1 - i) as f32 + 0.5;
+        let y = j.min(self.b - 1 - j) as f32 + 0.5;
+        let interior = x.min(y) >= self.rad.max(self.rim);
+        let mut coverage = 1.;
+        let mut rim = 0.;
+        if !interior {
+            let dx = (self.rad - x).max(0.);
+            let dy = (self.rad - y).max(0.);
+            let edge = (self.rad - (dx * dx + dy * dy).sqrt()).min(x).min(y);
+            coverage = (edge + 0.5).clamp(0., 1.);
+            rim = (1. - edge / self.rim).clamp(0., 1.).powi(3);
+        }
+        let l = ((p >> 16) & 255).max((p >> 8) & 255).max(p & 255);
+        let body = if self.native {
+            0.
+        } else {
+            1. - ((l as f32 - 75.) / 105.).clamp(0., 1.)
+        };
+        if body == 0. && coverage == 1. {
+            return p | 0xff000000;
+        }
+        let mut c = p;
+        if body > 0. {
+            if let Some(f) = self.frost {
+                let bend = 0.16 * rim;
+                let sample = f.sample(
+                    (self.pos.x + i) as f32 + (self.a as f32 * 0.5 - i as f32) * bend,
+                    (self.pos.y + j) as f32 + (self.b as f32 * 0.5 - j as f32) * bend,
+                );
+                c = mix(c, sample, body * (0.175 + 0.29 * rim));
+            }
+            if rim > 0. {
+                c = mix(
+                    c,
+                    0xffffff,
+                    body * rim * (0.21 + 0.13 * ((i + j) as f32 / self.a as f32 * 5.).cos()),
+                );
+            }
+        }
+        let alpha = (coverage * (1. - 0.105 * body) * 255. + 0.5) as u32;
+        let mul = |s: u32| (((c >> s) & 255) * alpha + 127) / 255;
+        (alpha << 24) | (mul(16) << 16) | (mul(8) << 8) | mul(0)
+    }
+}
 pub unsafe fn layer(h: HWND, dc: HDC, n: &Note) -> bool {
     let r = rect(h);
     let (a, b) = (r.right, r.bottom);
@@ -310,58 +373,157 @@ pub unsafe fn layer(h: HWND, dc: HDC, n: &Note) -> bool {
     let old = SelectObject(mem, bmp);
     let e = ED.get();
     let editing = e.h == h as usize && e.bg == 0;
-    if editing {
-        quick::compose(mem, e, n);
-    } else {
-        paint_card(h, mem, n);
-    }
-    GdiFlush();
-    let rad = px(if style::native() { 10 } else { 20 }) as f32;
-    let mut partial = 0;
-    let t = if style::native() { 0. } else { 0.105 };
+    let theme = style::get();
     let mut pos = POINT { x: 0, y: 0 };
     ClientToScreen(h, &mut pos);
-    if !style::native() && WALL.with_borrow(Option::is_none) {
+    if !theme.system && WALL.with_borrow(Option::is_none) {
         WALL.replace(wall(dc));
     }
-    let data = std::slice::from_raw_parts_mut(raw as *mut u32, (a * b) as usize);
-    WALL.with_borrow(|cached| {
-        let frost = cached.as_ref();
-        for (j, row) in data.chunks_exact_mut(a as usize).enumerate() {
-            let dy = (rad - (j as i32).min(b - 1 - j as i32) as f32 - 0.5).max(0.);
-            for (i, p) in row.iter_mut().enumerate() {
-                let dx = (rad - (i as i32).min(a - 1 - i as i32) as f32 - 0.5).max(0.);
-                let edge = (rad - (dx * dx + dy * dy).sqrt())
-                    .min((i as i32).min(a - 1 - i as i32) as f32 + 0.5)
-                    .min((j as i32).min(b - 1 - j as i32) as f32 + 0.5);
-                let coverage = (edge + 0.5).clamp(0., 1.);
-                if coverage > 0. && coverage < 1. {
-                    partial += 1
-                }
-                let l = ((*p >> 16) & 255).max((*p >> 8) & 255).max(*p & 255) as f32;
-                let body = if style::native() { 0. } else { 1. }
-                    * (1. - ((l - 75.) / 105.).clamp(0., 1.)).max(0.);
-                let rim = (1. - edge / px(12) as f32).clamp(0., 1.).powi(3);
-                if let Some(f) = frost {
-                    let bend = 0.16 * rim;
-                    let sample = f.sample(
-                        pos.x as f32 + i as f32 + (a as f32 * 0.5 - i as f32) * bend,
-                        pos.y as f32 + j as f32 + (b as f32 * 0.5 - j as f32) * bend,
+    let key = (a, b, pos.x, pos.y, COLORS[n.color % 5], DPI.get());
+    let dragging = DRAG.get();
+    let resize = dragging.h == h as usize && dragging.edges != 0 && dragging.moved;
+    let cacheable = !theme.system && !resize && a as i64 * b as i64 <= 4_000_000;
+    let mut material = if cacheable {
+        MATERIAL.take().filter(|v| v.key == key)
+    } else {
+        None
+    };
+    let count = a as usize * b as usize;
+    let pixels = || std::slice::from_raw_parts_mut(raw as *mut u32, count);
+    let mut partial = 0;
+    let shader = Shader {
+        a,
+        b,
+        pos,
+        rad: px(if theme.system { 10 } else { 20 }) as f32,
+        rim: px(12).max(1) as f32,
+        native: theme.system,
+        frost: None,
+    };
+    if let Some(base) = material.as_ref() {
+        pixels().copy_from_slice(&base.raw);
+    } else {
+        fill(mem, r, if theme.system { theme.plate } else { 0x302c2c });
+        if resize && !theme.system {
+            // Reuse the gradient while the mouse is down, then draw the exact rim at release.
+            let reused = TILES.with_borrow(|tiles| {
+                if let Some(t) = tiles
+                    .iter()
+                    .rev()
+                    .find(|t| t.key.4 == 3 && t.key.2 == key.4)
+                {
+                    let src = CreateCompatibleDC(mem);
+                    let old = SelectObject(src, t.bitmap as _);
+                    let inset = px(7).min(t.key.0 / 4).min(t.key.1 / 4);
+                    let ok = StretchBlt(
+                        mem,
+                        0,
+                        0,
+                        a,
+                        b,
+                        src,
+                        inset,
+                        inset,
+                        t.key.0 - inset * 2,
+                        t.key.1 - inset * 2,
+                        SRCCOPY,
                     );
-                    *p = mix(*p, sample, body * (0.175 + 0.29 * rim));
+                    SelectObject(src, old);
+                    DeleteDC(src);
+                    ok != 0
+                } else {
+                    false
                 }
-                *p = mix(
-                    *p,
-                    0xffffff,
-                    body * rim * (0.21 + 0.13 * ((i + j) as f32 / a as f32 * 5.).cos()),
-                );
-                let alpha = (coverage * (1. - t * (1. - ((l - 75.) / 105.).clamp(0., 1.))) * 255.
-                    + 0.5) as u32;
-                let mul = |s: u32| (((*p >> s) & 255) * alpha + 127) / 255;
-                *p = (alpha << 24) | (mul(16) << 16) | (mul(8) << 8) | mul(0);
+            });
+            if !reused {
+                surface(mem, r, key.4, 20, 3);
+            }
+        } else {
+            surface(mem, r, key.4, 20, 3);
+        }
+        if cacheable {
+            GdiFlush();
+            let raw = pixels().to_vec();
+            let mut glass = raw.clone();
+            WALL.with_borrow(|wall| {
+                let s = Shader {
+                    frost: wall.as_ref(),
+                    ..shader
+                };
+                for (j, row) in glass.chunks_exact_mut(a as usize).enumerate() {
+                    for (i, p) in row.iter_mut().enumerate() {
+                        *p = s.shade(*p, i as i32, j as i32);
+                        if *p >> 24 > 0 && *p >> 24 < 200 {
+                            partial += 1;
+                        }
+                    }
+                }
+            });
+            material = Some(Material {
+                key,
+                raw,
+                glass,
+                partial,
+            });
+        }
+    }
+    if editing {
+        quick::compose(mem, e);
+    } else {
+        card_content(h, mem, n, r);
+    }
+    GdiFlush();
+    let data = pixels();
+    WALL.with_borrow(|wall| {
+        let s = Shader {
+            frost: wall.as_ref(),
+            ..shader
+        };
+        if let Some(base) = material.as_ref() {
+            partial = base.partial;
+            for (j, ((row, orig), shaded)) in data
+                .chunks_exact_mut(a as usize)
+                .zip(base.raw.chunks_exact(a as usize))
+                .zip(base.glass.chunks_exact(a as usize))
+                .enumerate()
+            {
+                for (i, ((p, before), after)) in row.iter_mut().zip(orig).zip(shaded).enumerate() {
+                    *p = if *p == *before {
+                        *after
+                    } else {
+                        s.shade(*p, i as i32, j as i32)
+                    };
+                }
+            }
+        } else {
+            let margin = px(21).min(a / 2);
+            for (j, row) in data.chunks_exact_mut(a as usize).enumerate() {
+                let j = j as i32;
+                for (i, p) in row.iter_mut().enumerate() {
+                    let i = i as i32;
+                    if (resize || theme.system)
+                        && (i >= margin && i < a - margin || j >= margin && j < b - margin)
+                    {
+                        if theme.system || (*p & 0x00808080) != 0 {
+                            *p |= 0xff000000;
+                        } else {
+                            let rb = ((*p & 0xff00ff) * 229 >> 8) & 0xff00ff;
+                            let g = ((*p & 0xff00) * 229 >> 8) & 0xff00;
+                            *p = 0xe4000000 | rb | g;
+                        }
+                    } else {
+                        *p = s.shade(*p, i, j);
+                        if *p >> 24 > 0 && *p >> 24 < 200 {
+                            partial += 1;
+                        }
+                    }
+                }
             }
         }
     });
+    if material.is_some() {
+        MATERIAL.replace(material);
+    }
     let ok = UpdateLayeredWindow(
         h,
         null_mut(),
@@ -419,6 +581,7 @@ struct Frost {
 }
 thread_local! {static WALL:RefCell<Option<Frost>>=const{RefCell::new(None)};}
 pub unsafe fn refresh_wall() {
+    MATERIAL.take();
     WALL.take();
 }
 unsafe fn wall(dc: HDC) -> Option<Frost> {

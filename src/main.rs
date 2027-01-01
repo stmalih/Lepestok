@@ -393,6 +393,9 @@ fn save_file(dir: PathBuf, list: &[Note]) -> std::io::Result<()> {
     atomic_write(dir, "notes", &serde_json::to_vec_pretty(list)?)
 }
 unsafe fn save() -> bool {
+    if CHANGED.get() {
+        read_edit();
+    }
     KillTimer(ctrl(), SAVE);
     if let Err(e) = save_file(data(), &notes()) {
         if !ERROR.replace(true) {
@@ -717,6 +720,11 @@ unsafe fn paint_card(h: HWND, dc: HDC, n: &Note) {
         },
     );
     glass::surface(dc, r, color, 20, 3);
+    card_content(h, dc, n, r);
+}
+unsafe fn card_content(h: HWND, dc: HDC, n: &Note, r: RECT) {
+    let a = r.right;
+    let color = COLORS[n.color % 5];
     glass::shine(h, dc);
     glass::surface(dc, area(a - px(68), px(4), px(60), px(27)), 0xffffff, 14, 8);
     glass::surface(dc, area(px(16), px(13), px(9), px(9)), color, 5, 0);
@@ -935,7 +943,7 @@ unsafe fn edit_note(h: HWND, new_blank: bool) {
     let edit = CreateWindowExW(
         0,
         w("EDIT").as_ptr(),
-        w(&n.text).as_ptr(),
+        null(),
         WS_CHILD | WS_VISIBLE | WS_VSCROLL | (ES_MULTILINE | ES_WANTRETURN | ES_AUTOVSCROLL) as u32,
         x + px(24),
         y + px(84),
@@ -946,7 +954,7 @@ unsafe fn edit_note(h: HWND, new_blank: bool) {
         GetModuleHandleW(null()),
         null(),
     );
-    if edit.is_null() {
+    if edit.is_null() || !load_text(edit, &n.text) {
         DestroyWindow(win);
         DeleteObject(bg as _);
         alert("Не удалось открыть редактор.");
@@ -955,7 +963,7 @@ unsafe fn edit_note(h: HWND, new_blank: bool) {
     glass::dark_control(edit);
     let f = font(20, false);
     SendMessageW(edit, WM_SETFONT, f as _, 1);
-    SendMessageW(edit, 0xc5, 1000000, 0);
+
     ED.set(Editor {
         h: win as _,
         edit: edit as _,
@@ -972,7 +980,16 @@ unsafe fn edit_note(h: HWND, new_blank: bool) {
     SetFocus(edit);
     SendMessageW(edit, 0xb1, usize::MAX, -1);
 }
+unsafe fn load_text(edit: HWND, text: &str) -> bool {
+    // CreateWindowExW cannot carry very long strings in its title argument.
+    let value = w(text);
+    SendMessageW(edit, 0xc5, 1000000.max(value.len()), 0);
+    SetWindowTextW(edit, value.as_ptr()) != 0
+        && GetWindowTextLengthW(edit) as usize == value.len() - 1
+}
+thread_local! {static CHANGED:Cell<bool>=Cell::new(false);}
 unsafe fn read_edit() {
+    CHANGED.set(false);
     let e = ED.get();
     if e.edit == 0 {
         return;
@@ -1235,6 +1252,11 @@ unsafe extern "system" fn card(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRE
             }
             let p = local();
             if d.moved || (p.x - d.x).abs() + (p.y - d.y).abs() > px(5) {
+                if d.moved && p.x == d.x && p.y == d.y {
+                    return 0;
+                }
+                d.x = p.x;
+                d.y = p.y;
                 d.moved = true;
                 DRAG.set(d);
                 explorer::ghost(
@@ -1249,7 +1271,7 @@ unsafe extern "system" fn card(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRE
                     0,
                     SWP_NOSIZE | SWP_NOACTIVATE,
                 );
-                InvalidateRect(h, null(), 0);
+                // Windows moves the existing layer. Refresh wallpaper at the drop point.
             }
         }
         WM_LBUTTONUP if DRAG.get().h == h as usize => {
@@ -1327,7 +1349,7 @@ unsafe extern "system" fn editor(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> L
         WM_TIMER if e.bg == 0 && wp == 73 => quick::pulse(e),
         WM_CTLCOLOREDIT => return glass::edit_colors(wp as _),
         WM_COMMAND if wp >> 16 == 0x300 => {
-            read_edit();
+            CHANGED.set(true);
             if e.bg == 0 {
                 InvalidateRect(h, null(), 0);
             }
@@ -1634,6 +1656,10 @@ unsafe fn run() {
             serde_json::from_slice(&fs::read(data().join("notes.json")).unwrap()).unwrap();
         assert_eq!(saved[0].text, "Тест 📝\r\nПривет");
         let card = n.h as HWND;
+        if args.iter().any(|a| a == "--measure") {
+            measure_cards(card);
+            return;
+        }
         grid::verify(card);
         quick::verify(card);
         confirm::verify();
@@ -1827,4 +1853,94 @@ unsafe fn run() {
         TranslateMessage(&m);
         DispatchMessageW(&m);
     }
+}
+
+unsafe fn measure_cards(card: HWND) {
+    let mut report = String::new();
+    for ratio in [1000, 3000] {
+        change(card, |v| {
+            v.text = "Сроки и задачи на неделю • тестирование\r\n".repeat(3000);
+            v.ready = false;
+            v.width_permille = ratio;
+            v.height_permille = ratio;
+            v.first = 0;
+        });
+        let mut n = note(card).unwrap();
+        fit(&mut n);
+        change(card, |v| *v = n.clone());
+        place(&n, true);
+        UpdateWindow(card);
+        let r = rect(card);
+        let start = std::time::Instant::now();
+        for _ in 0..18 {
+            scroll::wheel(card, -120);
+            UpdateWindow(card);
+        }
+        let scroll_ms = start.elapsed().as_secs_f64() * 1000. / 18.;
+        assert!(note(card).unwrap().first > 0);
+        let start = std::time::Instant::now();
+        let d = Drag {
+            h: card as usize,
+            edges: 3,
+            moved: true,
+            ..Default::default()
+        };
+        DRAG.set(d);
+        for k in 1..=8 {
+            grid::resize(card, d, POINT { x: k * 3, y: k * 2 }, false);
+        }
+        DRAG.set(Drag::default());
+        let resize_ms = start.elapsed().as_secs_f64() * 1000. / 8.;
+        place(&note(card).unwrap(), true);
+        change(card, |v| {
+            v.text = "Сроки и задачи на неделю • тестирование\r\n".repeat(500);
+            v.ready = false;
+        });
+        quick::start(card, false, false);
+        let e = ED.get();
+        let start = std::time::Instant::now();
+        assert_ne!(e.edit, 0);
+        let len = GetWindowTextLengthW(e.edit as _);
+        SendMessageW(e.edit as _, 0xb1, len as _, len as _);
+        for _ in 0..12 {
+            SendMessageW(e.edit as _, WM_CHAR, 65, 1);
+            UpdateWindow(e.h as _);
+        }
+        let edit_ms = start.elapsed().as_secs_f64() * 1000. / 12.;
+        close();
+        assert!(note(card).unwrap().text.ends_with("AAAAAAAAAAAA"));
+        report.push_str(&format!(
+            "{}x{} scroll={:.2} resize={:.2} edit={:.2} ms\n",
+            r.right, r.bottom, scroll_ms, resize_ms, edit_ms
+        ));
+        fs::write("performance.txt", &report).unwrap();
+    }
+    let long = "Строка текста 📝 и кириллица 1234567890\r\n".repeat(3000);
+    change(card, |v| {
+        v.text = long.clone();
+        v.ready = false;
+    });
+    quick::start(card, false, false);
+    let e = ED.get();
+    assert_ne!(e.edit, 0);
+    assert_eq!(e.bg, 0);
+    let len = long.encode_utf16().count();
+    assert_eq!(GetWindowTextLengthW(e.edit as _) as usize, len);
+    SendMessageW(e.edit as _, 0xb1, len, len as _);
+    SendMessageW(e.edit as _, WM_CHAR, 65, 1);
+    SendMessageW(ctrl(), WM_TIMER, SAVE, 0);
+    let expected = long + "A";
+    let saved: Vec<Note> =
+        serde_json::from_slice(&fs::read(data().join("notes.json")).unwrap()).unwrap();
+    assert!(saved[0].text == expected);
+    close();
+    edit_note(card, false);
+    assert_ne!(ED.get().edit, 0);
+    close();
+    assert!(note(card).unwrap().text == expected);
+    fs::write(
+        "performance.txt",
+        report + "3000 lines: edit, save and reopen OK",
+    )
+    .unwrap();
 }

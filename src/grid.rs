@@ -67,7 +67,6 @@ pub unsafe fn resize(h: HWND, d: Drag, offset: POINT, commit: bool) {
         n.height_permille = calc(h0 + offset.y);
         n.rows = ((n.height_permille + 500) / 1000).max(1);
     }
-    n.ready = false;
     if commit {
         fit(&mut n);
         change(h, |old| *old = n.clone());
@@ -203,7 +202,6 @@ pub unsafe fn preset(h: HWND, id: usize) {
     n.height_permille = next(b);
     n.cols = ((n.width_permille + 500) / 1000).max(1);
     n.rows = ((n.height_permille + 500) / 1000).max(1);
-    n.ready = false;
     fit(&mut n);
     change(h, |old| *old = n.clone());
     place(&n, true);

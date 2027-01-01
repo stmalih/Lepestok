@@ -82,7 +82,9 @@ pub unsafe fn paint(h: HWND, dc: HDC, n: &Note, r: RECT) {
     let top = px(42);
     let visible = ((r.bottom - top - px(25)) / row).max(1);
     let width = (r.right - px(35)).max(1);
-    if !n.ready || rect(layout).right != width {
+    let drag = DRAG.get();
+    let preview = drag.h == h as usize && drag.edges != 0 && drag.moved;
+    if !n.ready || rect(layout).right != width && !(preview && n.text.len() > 8192) {
         SetWindowPos(
             layout,
             null_mut(),
@@ -93,15 +95,17 @@ pub unsafe fn paint(h: HWND, dc: HDC, n: &Note, r: RECT) {
             SWP_NOACTIVATE | SWP_NOZORDER,
         );
         SendMessageW(layout, 0xd3, 3, 0);
-        SetWindowTextW(
-            layout,
-            w(if n.text.is_empty() {
-                "Нажмите, чтобы написать"
-            } else {
-                &n.text
-            })
-            .as_ptr(),
-        );
+        if !n.ready {
+            SetWindowTextW(
+                layout,
+                w(if n.text.is_empty() {
+                    "Нажмите, чтобы написать"
+                } else {
+                    &n.text
+                })
+                .as_ptr(),
+            );
+        }
     }
     let count = SendMessageW(layout, 0xba, 0, 0).max(1) as i32;
     let limit = (count - visible).max(0);

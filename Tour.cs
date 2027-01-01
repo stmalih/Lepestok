@@ -348,6 +348,8 @@ sealed class Tour:Form {
  if(timer.Enabled||watch.IsRunning)throw new Exception("Lesson playback did not pause");
  Mist.Verify(this,Path.Combine(dir,"picker.png"));
  chapters.VerifyEnd();Mist.Verify(this,Path.Combine(dir,"picker-end.png"));
+ // Hiding the preview can dismiss the list when focus changes.
+ chapters.VerifyEnd();
  chapters.Pointer(new MouseEventArgs(MouseButtons.Left,1,ClientSize.Width*500/780,ClientSize.Height*365/548,0),true);
  if(page!=Titles.Length-1)throw new Exception("Lesson selection failed");
  Go(0);timer.Stop();
@@ -358,5 +360,6 @@ sealed class Tour:Form {
  }}
  }
 }
+
 
 

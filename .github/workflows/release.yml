@@ -38,7 +38,7 @@ jobs:
       - name: Publish stable release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$env:RELEASE_TAG" "$env:SETUP" signed/Lepestok-SelfSigned.cer --verify-tag --title "Лепесток $env:RELEASE_TAG" --notes "Исправлено поле выбора урока. Новый скруглённый список поддерживает прокрутку, стрелки и паузу на время выбора. Windows 10 и 11 x64. Скачайте EXE или нажмите «Обновить» в лаунчере. Установщик подписан самоподписанным сертификатом Lepestok (Self-Signed). Windows не доверяет ему по умолчанию. CER нужен только для сверки подписи. SHA-256 — $env:DIGEST"
+        run: gh release create "$env:RELEASE_TAG" "$env:SETUP" signed/Lepestok-SelfSigned.cer --verify-tag --title "Лепесток $env:RELEASE_TAG" --notes "Ускорены прокрутка, изменение размера и ввод на крупных стикерах. Исправлено открытие длинных заметок. При растягивании длинного текста перенос строк обновляется после отпускания мыши. Windows 10 и 11 x64. Скачайте EXE или нажмите «Обновить» в лаунчере. Установщик подписан самоподписанным сертификатом Lepestok (Self-Signed). Windows не доверяет ему по умолчанию. CER нужен только для сверки подписи. SHA-256 — $env:DIGEST"
   mirror:
     needs: publish
     runs-on: ubuntu-latest

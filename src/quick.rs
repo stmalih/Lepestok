@@ -153,7 +153,7 @@ pub unsafe fn start(h: HWND, new_blank: bool, voice: bool) {
     let edit = CreateWindowExW(
         0,
         w("EDIT").as_ptr(),
-        w(&n.text).as_ptr(),
+        null(),
         WS_CHILD | WS_VISIBLE | WS_VSCROLL | (ES_MULTILINE | ES_WANTRETURN | ES_AUTOVSCROLL) as u32,
         px(14),
         px(43),
@@ -164,14 +164,14 @@ pub unsafe fn start(h: HWND, new_blank: bool, voice: bool) {
         GetModuleHandleW(null()),
         null(),
     );
-    if edit.is_null() {
+    if edit.is_null() || !load_text(edit, &n.text) {
         DestroyWindow(win);
         edit_note(h, new_blank);
         return;
     }
     let f = font(18, false);
     SendMessageW(edit, WM_SETFONT, f as _, 1);
-    SendMessageW(edit, 0xc5, 1000000, 0);
+
     glass::dark_control(edit);
     ED.set(Editor {
         h: win as _,
@@ -390,12 +390,8 @@ pub unsafe fn render(e: Editor) -> bool {
 }
 // Keep the native edit control for input, selection, IME and accessibility.
 // Composite only its foreground on the same per-pixel glass as the closed card.
-pub unsafe fn compose(dc: HDC, e: Editor, n: &Note) {
+pub unsafe fn compose(dc: HDC, e: Editor) {
     let p = style::get();
-    let r = area(0, 0, e.width, e.height);
-    let color = COLORS[n.color % 5];
-    fill(dc, r, if p.system { p.plate } else { 0x302c2c });
-    glass::surface(dc, r, color, 20, 3);
     glass::surface(
         dc,
         area(e.width - px(110), px(6), px(104), px(29)),
